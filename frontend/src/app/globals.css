@@ -4,10 +4,10 @@
 
 :root {
   color-scheme: dark;
-  --surface: rgba(15, 23, 42, 0.58);
-  --surface-strong: rgba(11, 19, 34, 0.8);
-  --line: rgba(203, 213, 225, 0.15);
-  --muted: #8b9bb1;
+  --surface: rgba(14, 15, 19, 0.72);
+  --surface-strong: rgba(8, 9, 12, 0.9);
+  --line: rgba(226, 232, 240, 0.1);
+  --muted: #9299a8;
   --mint: #72f0d0;
   --sky: #80cfff;
   --violet: #ad9aff;
@@ -20,8 +20,8 @@
 
 body {
   min-height: 100vh;
-  background: #070b15;
-  color: #e7edf7;
+  background: #050608;
+  color: #edf0f6;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
@@ -53,10 +53,10 @@ textarea:focus-visible {
   position: relative;
   isolation: isolate;
   background:
-    radial-gradient(ellipse at 82% 0%, rgba(32, 143, 165, 0.21), transparent 34rem),
-    radial-gradient(ellipse at 35% 82%, rgba(105, 78, 196, 0.19), transparent 40rem),
-    radial-gradient(ellipse at 96% 68%, rgba(34, 157, 145, 0.12), transparent 30rem),
-    #070b15;
+    radial-gradient(ellipse at 82% 0%, rgba(32, 143, 165, 0.14), transparent 34rem),
+    radial-gradient(ellipse at 35% 82%, rgba(105, 78, 196, 0.11), transparent 40rem),
+    radial-gradient(ellipse at 96% 68%, rgba(34, 157, 145, 0.08), transparent 30rem),
+    #050608;
 }
 
 .app-backdrop::before {
@@ -78,8 +78,8 @@ textarea:focus-visible {
   inset: -12%;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 18% 28%, rgba(85, 226, 203, 0.11), transparent 28rem),
-    radial-gradient(ellipse at 82% 58%, rgba(111, 116, 229, 0.12), transparent 32rem);
+    radial-gradient(ellipse at 18% 28%, rgba(85, 226, 203, 0.075), transparent 28rem),
+    radial-gradient(ellipse at 82% 58%, rgba(111, 116, 229, 0.08), transparent 32rem);
   filter: blur(48px);
   animation: ambient-drift 22s ease-in-out infinite alternate;
   content: "";
@@ -91,15 +91,15 @@ textarea:focus-visible {
 }
 
 .glass-surface {
-  border: 1px solid rgba(203, 213, 225, 0.18);
+  border: 1px solid rgba(226, 232, 240, 0.1);
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(173, 154, 255, 0.018) 58%, rgba(114, 240, 208, 0.03)),
-    radial-gradient(120% 150% at 0% 0%, rgba(148, 193, 230, 0.1), transparent 44%),
-    linear-gradient(145deg, rgba(20, 33, 53, 0.58), rgba(11, 18, 32, 0.48));
+    linear-gradient(135deg, rgba(255, 255, 255, 0.035), rgba(173, 154, 255, 0.012) 58%, rgba(114, 240, 208, 0.018)),
+    radial-gradient(120% 150% at 0% 0%, rgba(148, 193, 230, 0.055), transparent 44%),
+    linear-gradient(145deg, rgba(17, 18, 23, 0.84), rgba(8, 9, 12, 0.8));
   box-shadow:
-    0 24px 70px rgba(0, 0, 0, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.025);
+    0 24px 70px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.075),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.018);
   -webkit-backdrop-filter: blur(28px) saturate(165%);
   backdrop-filter: blur(28px) saturate(165%);
 }
@@ -110,8 +110,35 @@ textarea:focus-visible {
 }
 
 .brand-mark {
-  background: linear-gradient(145deg, #93ffe2, #70d7f9 58%, #b7a4ff);
-  box-shadow: 0 7px 24px rgba(87, 226, 217, 0.22);
+  isolation: isolate;
+  border: 1px solid rgba(114, 240, 208, 0.24);
+  background:
+    radial-gradient(circle at 28% 22%, rgba(114, 240, 208, 0.16), transparent 58%),
+    linear-gradient(145deg, #15191e, #080a0d 72%);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.38),
+    0 0 24px rgba(87, 226, 217, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.brand-mark::before {
+  position: absolute;
+  z-index: -1;
+  inset: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 0.85rem;
+  content: "";
+}
+
+.brand-mark-icon {
+  color: #b8f4e4;
+  filter: drop-shadow(0 0 8px rgba(114, 240, 208, 0.28));
+}
+
+.brand-mark-status {
+  border: 2px solid #0b0c10;
+  background: #72f0d0;
+  box-shadow: 0 0 10px rgba(114, 240, 208, 0.55);
 }
 
 .app-nav-link.is-active {
@@ -126,11 +153,139 @@ textarea:focus-visible {
   top: 1.25rem;
   min-height: 54px;
   border-radius: 17px;
-  border-color: rgba(203, 213, 225, 0.2);
-  background: linear-gradient(135deg, rgba(20, 33, 53, 0.94), rgba(11, 18, 32, 0.92));
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-color: rgba(226, 232, 240, 0.12);
+  background: linear-gradient(135deg, rgba(17, 18, 23, 0.96), rgba(8, 9, 12, 0.94));
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.065);
   -webkit-backdrop-filter: blur(28px) saturate(150%);
   backdrop-filter: blur(28px) saturate(150%);
+}
+
+.assistant-panel {
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: min(34rem, calc(100vh - 6.5rem));
+  max-height: min(34rem, calc(100dvh - 6.5rem));
+  border-color: rgba(226, 232, 240, 0.13);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(70, 193, 184, 0.09), transparent 58%),
+    linear-gradient(145deg, rgba(16, 18, 22, 0.98), rgba(7, 8, 11, 0.98));
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(255, 255, 255, 0.025),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  animation: assistant-panel-arrive 220ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.assistant-header {
+  border-bottom: 1px solid rgba(226, 232, 240, 0.08);
+  background: rgba(255, 255, 255, 0.012);
+}
+
+.assistant-avatar {
+  border: 1px solid rgba(114, 240, 208, 0.2);
+  background: linear-gradient(145deg, rgba(114, 240, 208, 0.13), rgba(128, 207, 255, 0.06));
+  color: #a7f3e2;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.assistant-bubble {
+  max-width: 92%;
+  border: 1px solid rgba(226, 232, 240, 0.08);
+  border-radius: 14px;
+  padding: 0.7rem 0.8rem;
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+.assistant-bubble-guide {
+  border-top-left-radius: 5px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #d7dce5;
+}
+
+.assistant-bubble-user {
+  border-color: rgba(114, 240, 208, 0.13);
+  border-top-right-radius: 5px;
+  background: linear-gradient(135deg, rgba(114, 240, 208, 0.14), rgba(80, 170, 214, 0.11));
+  color: #effdfa;
+}
+
+.assistant-typing {
+  animation: assistant-typing 1.35s ease-in-out infinite;
+}
+
+.assistant-error {
+  border: 1px solid rgba(251, 113, 133, 0.2);
+  background: rgba(159, 18, 57, 0.12);
+  color: #fecdd3;
+}
+
+.assistant-link {
+  color: #9cebd9;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.assistant-link:hover {
+  color: #d2fff3;
+}
+
+.assistant-prompt {
+  border: 1px solid rgba(226, 232, 240, 0.1);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.assistant-prompt:hover {
+  border-color: rgba(114, 240, 208, 0.25);
+  background: rgba(114, 240, 208, 0.055);
+  color: #e7fff8;
+}
+
+.assistant-form {
+  border-top: 1px solid rgba(226, 232, 240, 0.08);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.assistant-input {
+  border: 1px solid rgba(226, 232, 240, 0.1);
+  background: rgba(0, 0, 0, 0.34);
+}
+
+.assistant-input:focus {
+  border-color: rgba(114, 240, 208, 0.4);
+  box-shadow: 0 0 0 3px rgba(114, 240, 208, 0.07);
+}
+
+.assistant-send,
+.assistant-close {
+  border: 1px solid rgba(226, 232, 240, 0.09);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.assistant-send:not(:disabled):hover,
+.assistant-close:hover {
+  border-color: rgba(114, 240, 208, 0.23);
+  background: rgba(114, 240, 208, 0.09);
+  color: #c9fff1;
+}
+
+.assistant-launcher {
+  border: 1px solid rgba(132, 235, 218, 0.32);
+  background: linear-gradient(135deg, #183d3b, #14252d 74%, #191a2d);
+  color: #d9fff6;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.42),
+    0 0 28px rgba(77, 208, 190, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11);
+}
+
+.assistant-launcher:hover {
+  transform: translateY(-2px);
+  border-color: rgba(132, 235, 218, 0.5);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.48),
+    0 0 34px rgba(77, 208, 190, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13);
 }
 
 .app-content {
@@ -139,32 +294,46 @@ textarea:focus-visible {
   perspective-origin: center top;
 }
 
+.scroll-reveal {
+  opacity: 0;
+  translate: 0 18px;
+  transition:
+    opacity 560ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    translate 560ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  transition-delay: var(--scroll-reveal-delay, 0ms);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  translate: 0 0;
+}
+
 .app-content h1 {
   letter-spacing: -0.035em;
 }
 
 .app-content .rounded-xl.bg-navy-800.border.border-slate-800 {
-  border-color: rgba(203, 213, 225, 0.15);
+  border-color: rgba(226, 232, 240, 0.09);
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.04), transparent 45%),
-    radial-gradient(120% 150% at 0% 0%, rgba(148, 193, 230, 0.06), transparent 44%),
-    linear-gradient(145deg, rgba(20, 33, 53, 0.58), rgba(11, 18, 32, 0.52));
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.075);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.028), transparent 45%),
+    radial-gradient(120% 150% at 0% 0%, rgba(148, 193, 230, 0.035), transparent 44%),
+    linear-gradient(145deg, rgba(17, 18, 23, 0.84), rgba(8, 9, 12, 0.82));
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.055);
   -webkit-backdrop-filter: blur(24px) saturate(155%);
   backdrop-filter: blur(24px) saturate(155%);
   transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
 
 .app-content .rounded-xl.bg-navy-800.border.border-slate-800:hover {
-  border-color: rgba(114, 240, 208, 0.2);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.21), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border-color: rgba(114, 240, 208, 0.23);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 
 .app-content input,
 .app-content textarea,
 .app-content select {
-  border-color: rgba(148, 163, 184, 0.17);
-  background-color: rgba(7, 13, 25, 0.78);
+  border-color: rgba(148, 163, 184, 0.15);
+  background-color: rgba(5, 6, 8, 0.9);
 }
 
 .app-content input::placeholder,
@@ -234,10 +403,10 @@ textarea:focus-visible {
 
 .flow-node {
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.045), transparent 48%),
-    radial-gradient(120% 150% at 0% 0%, rgba(148, 193, 230, 0.07), transparent 46%),
-    linear-gradient(145deg, rgba(18, 30, 48, 0.64), rgba(12, 19, 33, 0.58));
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.03), transparent 48%),
+    radial-gradient(120% 150% at 0% 0%, rgba(148, 193, 230, 0.04), transparent 46%),
+    linear-gradient(145deg, rgba(16, 17, 22, 0.9), rgba(8, 9, 12, 0.86));
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   -webkit-backdrop-filter: blur(22px) saturate(155%);
   backdrop-filter: blur(22px) saturate(155%);
 }
@@ -252,11 +421,11 @@ textarea:focus-visible {
 
 .hero-glow {
   background:
-    radial-gradient(ellipse at 82% 18%, rgba(85, 226, 203, 0.2), transparent 30%),
-    radial-gradient(ellipse at 72% 38%, rgba(141, 112, 255, 0.14), transparent 36%),
-    radial-gradient(ellipse at 62% 100%, rgba(90, 132, 236, 0.17), transparent 35%),
-    linear-gradient(125deg, rgba(15, 30, 47, 0.68), rgba(12, 19, 34, 0.62) 52%, rgba(22, 23, 48, 0.66));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    radial-gradient(ellipse at 82% 18%, rgba(85, 226, 203, 0.16), transparent 30%),
+    radial-gradient(ellipse at 72% 38%, rgba(141, 112, 255, 0.1), transparent 36%),
+    radial-gradient(ellipse at 62% 100%, rgba(90, 132, 236, 0.11), transparent 35%),
+    linear-gradient(125deg, rgba(14, 16, 20, 0.92), rgba(8, 9, 12, 0.9) 52%, rgba(14, 13, 20, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.075);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   backdrop-filter: blur(28px) saturate(160%);
 }
@@ -391,6 +560,22 @@ textarea:focus-visible {
   }
 }
 
+@keyframes assistant-panel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes assistant-typing {
+  0%, 100% { opacity: 0.58; }
+  50% { opacity: 1; }
+}
+
 @keyframes orb-float {
   0%, 100% { transform: translate3d(-50%, -50%, 0) rotateX(-6deg) rotateY(12deg); }
   50% { transform: translate3d(-50%, -50%, 24px) rotateX(7deg) rotateY(-12deg); }
@@ -510,6 +695,12 @@ textarea:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .scroll-reveal {
+    opacity: 1 !important;
+    translate: none !important;
+    transition: none !important;
+  }
+
   *,
   *::before,
   *::after {

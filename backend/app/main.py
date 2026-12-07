@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import automation, businesses, health, integrations, research, stubs
+from app.api.routes import automation, businesses, guide, health, integrations, research, stubs
 from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import engine
@@ -47,6 +47,7 @@ def create_app() -> FastAPI:
     application.include_router(research.router)
     application.include_router(automation.router)
     application.include_router(integrations.router)
+    application.include_router(guide.router)
     application.include_router(stubs.router)
 
     return application

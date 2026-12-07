@@ -644,3 +644,19 @@ export async function disconnectAdAccount(connectionId: string) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Could not disconnect ad account");
   return res.json();
 }
+
+export async function chatWithGuide(
+  message: string,
+  history: { role: "user" | "assistant"; content: string }[],
+): Promise<{ answer: string }> {
+  const res = await fetch(`${API_BASE}/api/guide/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, history }),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.detail || "The local AI guide could not respond");
+  }
+  return res.json();
+}

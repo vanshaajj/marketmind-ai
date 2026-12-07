@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
-  Bot,
   Calculator,
   CheckSquare,
   ChevronRight,
@@ -13,12 +12,14 @@ import {
   LayoutDashboard,
   Link2,
   Megaphone,
+  Orbit,
   ShieldCheck,
   Sparkles,
   Target,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { FloatingAssistant } from "@/components/FloatingAssistant";
 
 const NAV_ITEMS = [
   { href: "/", label: "Command center", icon: LayoutDashboard, group: "Overview" },
@@ -32,23 +33,82 @@ const NAV_ITEMS = [
   { href: "/integrations", label: "Ad connections", icon: Link2, group: "Operate" },
 ];
 
+const SCROLL_REVEAL_SELECTOR = [
+  ".app-content h1",
+  ".app-content section",
+  ".app-content article",
+  ".app-content .flow-node",
+  ".app-content .rounded-xl.bg-navy-800.border.border-slate-800",
+].join(", ");
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const activePage = NAV_ITEMS.find((item) => item.href === pathname) || NAV_ITEMS[0];
   const groups = [...new Set(NAV_ITEMS.map((item) => item.group))];
+
+  useEffect(() => {
+    const content = document.querySelector<HTMLElement>(".app-content");
+    if (!content || !("IntersectionObserver" in window)) return;
+
+    const observed = new Set<HTMLElement>();
+    let revealIndex = 0;
+    const observer = new IntersectionObserver(
+      (entries, currentObserver) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            currentObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08, rootMargin: "0px 0px -32px 0px" },
+    );
+
+    function observeNode(node: Node) {
+      if (!(node instanceof HTMLElement)) return;
+
+      const targets: HTMLElement[] = [];
+      if (node.matches(SCROLL_REVEAL_SELECTOR)) targets.push(node);
+      targets.push(...node.querySelectorAll<HTMLElement>(SCROLL_REVEAL_SELECTOR));
+
+      targets.forEach((target) => {
+        if (observed.has(target)) return;
+        observed.add(target);
+        target.classList.add("scroll-reveal");
+        target.style.setProperty("--scroll-reveal-delay", `${(revealIndex % 4) * 55}ms`);
+        revealIndex += 1;
+        observer.observe(target);
+      });
+    }
+
+    observeNode(content);
+    const mutations = new MutationObserver((records) => {
+      records.forEach((record) => record.addedNodes.forEach(observeNode));
+    });
+    mutations.observe(content, { childList: true, subtree: true });
+
+    return () => {
+      mutations.disconnect();
+      observer.disconnect();
+      observed.forEach((target) => {
+        target.classList.remove("scroll-reveal", "is-visible");
+        target.style.removeProperty("--scroll-reveal-delay");
+      });
+    };
+  }, [pathname]);
 
   return (
     <div className="app-backdrop min-h-screen text-slate-100">
       <div className="app-frame mx-auto flex min-h-screen max-w-[1720px] gap-4 p-3 sm:gap-5 sm:p-5">
         <aside className="app-sidebar glass-surface flex w-full shrink-0 flex-col lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] lg:w-[250px]">
           <Link href="/" className="brand-lockup flex items-center gap-3 px-5 py-5">
-            <div className="brand-mark relative flex h-11 w-11 items-center justify-center rounded-2xl text-navy-950">
-              <Bot className="h-6 w-6" />
-              <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-navy-900 bg-teal-300" />
+            <div className="brand-mark relative flex h-11 w-11 items-center justify-center rounded-2xl">
+              <Orbit className="brand-mark-icon h-[22px] w-[22px]" strokeWidth={1.7} />
+              <span className="brand-mark-status absolute -bottom-1 -right-1 h-3 w-3 rounded-full" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold tracking-[0.14em] text-white">MARKETMIND</p>
-              <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500">AI growth workspace</p>
+              <p className="truncate text-[13px] font-semibold tracking-[0.17em] text-white">MARKETMIND</p>
+              <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.2em] text-slate-500">AI growth platform</p>
             </div>
           </Link>
 
@@ -118,6 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="app-content px-1 pb-8 sm:px-2">{children}</div>
         </main>
       </div>
+      <FloatingAssistant />
     </div>
   );
 }
