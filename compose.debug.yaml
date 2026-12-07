@@ -1,0 +1,6 @@
+services:
+  marketmindai:
+    image: marketmindai
+    build:
+      context: .
+      dockerfile: ./Dockerfile

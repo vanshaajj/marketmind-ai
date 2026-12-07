@@ -1,0 +1,11 @@
+"use client";
+import { useEffect, useState } from "react";
+import { generateStrategy, listBusinesses } from "@/lib/api";
+
+export default function StrategyPage(){
+ const [businesses,setBusinesses]=useState<any[]>([]);const [businessId,setBusinessId]=useState("");const [strategy,setStrategy]=useState<any>(null);const [error,setError]=useState("");
+ useEffect(()=>{listBusinesses().then((r)=>{setBusinesses(r);if(r[0])setBusinessId(r[0].id)}).catch((e)=>setError(String(e)))},[]);
+ async function generate(){try{const r=await generateStrategy(businessId);setStrategy(r.strategy);setError("")}catch(e){setError(e instanceof Error?e.message:"Strategy generation failed")}}
+ return <div className="max-w-6xl space-y-6"><h1 className="text-2xl font-semibold text-white">Strategy Workspace</h1><div className="rounded-xl bg-navy-800 border border-slate-800 p-5 flex gap-3"><select value={businessId} onChange={(e)=>setBusinessId(e.target.value)} className="rounded-lg bg-navy-900 border border-slate-700 px-3 py-2 text-white">{businesses.map((b)=><option key={b.id} value={b.id}>{b.name}</option>)}</select><button onClick={generate} disabled={!businessId} className="px-4 py-2 rounded-lg bg-sky-500 text-navy-950 font-semibold">Build strategy</button></div>{error&&<p className="text-rose-300">{error}</p>}
+ {strategy&&<div className="grid md:grid-cols-2 gap-4"><article className="rounded-xl bg-navy-800 border border-slate-800 p-5 md:col-span-2"><p className="text-xs text-sky-300">Positioning</p><h2 className="text-xl font-semibold text-white mt-2">{strategy.title}</h2><p className="text-sm text-slate-300 mt-2">{strategy.positioning}</p></article><article className="rounded-xl bg-navy-800 border border-slate-800 p-5"><h2 className="font-semibold text-white">Channel mix</h2><div className="mt-3 space-y-2">{strategy.recommended_channels?.map((c:any)=><div key={c.channel} className="flex justify-between text-sm text-slate-300"><span>{c.channel}</span><span>{c.share}%</span></div>)}</div></article><article className="rounded-xl bg-navy-800 border border-slate-800 p-5"><h2 className="font-semibold text-white">Key messages</h2><ul className="mt-3 list-disc pl-5 space-y-1 text-sm text-slate-300">{strategy.key_messages?.map((m:string)=><li key={m}>{m}</li>)}</ul></article></div>}</div>;
+}

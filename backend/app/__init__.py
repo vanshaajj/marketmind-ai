@@ -1,0 +1,1 @@
+"""MARKETMIND AI backend package."""
