@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ChevronDown,
   ExternalLink,
   FileSearch,
   Globe2,
@@ -58,110 +59,121 @@ function EvidenceReferences({
   indexes: number[];
   evidence: MarketPlanEvidence[];
 }) {
+  const sources = indexes
+    .map((index) => evidence[index])
+    .filter((source): source is MarketPlanEvidence => source !== undefined);
+  if (sources.length === 0) return null;
+
   return (
-    <div className="flex flex-wrap gap-2">
-      {indexes.map((index) => {
-        const source = evidence[index];
-        if (!source) return null;
+    <details className="group text-xs">
+      <summary className="inline-flex cursor-pointer select-none items-center rounded-lg border border-white/[0.08] bg-white/[0.025] px-2.5 py-1.5 text-sky-200 transition hover:border-sky-200/25 hover:bg-white/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 focus-visible:outline-offset-2">
+        View {sources.length} {sources.length === 1 ? "source" : "sources"}
+      </summary>
+      <div className="mt-2 flex flex-wrap gap-2">
+      {sources.map((source, index) => {
         const isHttp = source.source_url.startsWith("http://") || source.source_url.startsWith("https://");
         return isHttp ? (
           <a
-            key={index}
+            key={`${source.source_url}-${index}`}
             href={source.source_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-sky-300 underline underline-offset-2"
+            className="max-w-full break-words text-sky-200 underline underline-offset-2"
           >
-            Evidence: {source.source_title}
+            {source.source_title}
           </a>
         ) : (
-          <span key={index} className="text-xs text-slate-400">
-            Evidence: {source.source_title}
+          <span key={`${source.source_title}-${index}`} className="text-slate-400">
+            {source.source_title}
           </span>
         );
       })}
-    </div>
+      </div>
+    </details>
   );
 }
 
 function FullMarketPlanPanel({ result }: { result: FullMarketPlanResponse }) {
   const { plan, evidence, generated } = result;
   return (
-    <section className="rounded-xl border border-sky-500/30 bg-navy-800 p-5 space-y-5">
+    <section className="glass-surface space-y-6 rounded-2xl p-5 sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-white">AI Full-Market Plan</h2>
+          <h2 className="text-lg font-semibold text-white">Your market plan</h2>
           <p className="mt-1 text-xs text-slate-400">
             Based on {result.source_count} source URLs considered and {result.finding_count} cited findings.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs text-slate-300">
-          <span>{generated.audience_segments} audiences</span>
-          <span>·</span>
-          <span>{generated.strategies} strategy</span>
-          <span>·</span>
-          <span>{generated.budgets} budget</span>
-          <span>·</span>
-          <span>{generated.campaign_drafts} campaign drafts</span>
+          {[
+            `${generated.audience_segments} ${generated.audience_segments === 1 ? "audience" : "audiences"}`,
+            `${generated.strategies} ${generated.strategies === 1 ? "strategy" : "strategies"}`,
+            `${generated.budgets} ${generated.budgets === 1 ? "budget" : "budgets"}`,
+            `${generated.campaign_drafts} ${generated.campaign_drafts === 1 ? "campaign draft" : "campaign drafts"}`,
+          ].map((item) => (
+            <span key={item} className="rounded-full border border-white/[0.08] bg-white/[0.035] px-3 py-1.5">
+              {item}
+            </span>
+          ))}
         </div>
       </header>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <article className="rounded-lg border border-slate-700 bg-navy-900 p-4 space-y-3">
+        <article className="space-y-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-5">
           <h3 className="font-semibold text-teal-300">Solution ideas</h3>
           {plan.solution_ideas.map((item, index) => (
-            <div key={`${item.title}-${index}`} className="space-y-1">
+            <div key={`${item.title}-${index}`} className="space-y-2 border-t border-white/[0.06] pt-4 first:border-0 first:pt-0">
               <p className="text-sm font-medium text-white">{item.title}</p>
-              <p className="text-sm text-slate-300">{item.detail}</p>
+              <p className="text-sm leading-6 text-slate-300">{item.detail}</p>
               <EvidenceReferences indexes={item.source_indexes} evidence={evidence} />
             </div>
           ))}
         </article>
-        <article className="rounded-lg border border-slate-700 bg-navy-900 p-4 space-y-3">
+        <article className="space-y-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-5">
           <h3 className="font-semibold text-amber-300">What to improve</h3>
           {plan.improvements.map((item, index) => (
-            <div key={`${item.title}-${index}`} className="space-y-1">
+            <div key={`${item.title}-${index}`} className="space-y-2 border-t border-white/[0.06] pt-4 first:border-0 first:pt-0">
               <p className="text-sm font-medium text-white">
                 {item.title} <span className="text-xs text-amber-200">· {item.priority} priority</span>
               </p>
-              <p className="text-sm text-slate-300">{item.detail}</p>
+              <p className="text-sm leading-6 text-slate-300">{item.detail}</p>
               <EvidenceReferences indexes={item.source_indexes} evidence={evidence} />
             </div>
           ))}
         </article>
-        <article className="rounded-lg border border-slate-700 bg-navy-900 p-4 space-y-3">
+        <article className="space-y-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-5">
           <h3 className="font-semibold text-sky-300">Audience and strategy</h3>
-          {plan.audience_segments.map((audience) => (
-            <div key={audience.segment_name}>
+          {plan.audience_segments.map((audience, index) => (
+            <div key={`${audience.segment_name}-${index}`} className="border-t border-white/[0.06] pt-3 first:border-0 first:pt-0">
               <p className="text-sm font-medium text-white">{audience.segment_name} · {audience.persona_name}</p>
-              <p className="text-xs text-slate-300">{audience.summary}</p>
+              <p className="mt-1 text-sm leading-6 text-slate-300">{audience.summary}</p>
             </div>
           ))}
-          <p className="text-sm text-slate-300">{plan.strategy.positioning}</p>
-          <ul className="list-disc space-y-1 pl-5 text-xs text-slate-300">
-            {plan.strategy.recommended_channels.map((channel) => (
-              <li key={channel.channel}>{channel.channel} · {channel.share}% — {channel.purpose}</li>
+          <p className="border-t border-white/[0.06] pt-3 text-sm leading-6 text-slate-300">{plan.strategy.positioning}</p>
+          <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300">
+            {plan.strategy.recommended_channels.map((channel, index) => (
+              <li key={`${channel.channel}-${index}`}>{channel.channel} · {channel.share}% — {channel.purpose}</li>
             ))}
           </ul>
         </article>
-        <article className="rounded-lg border border-slate-700 bg-navy-900 p-4 space-y-3">
+        <article className="space-y-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-5">
           <h3 className="font-semibold text-violet-300">Budget and campaign drafts</h3>
-          <p className="text-sm text-slate-300">{plan.budget_recommendation}</p>
-          {plan.campaign_drafts.map((campaign) => (
-            <div key={campaign.name} className="border-t border-slate-700 pt-2">
+          <p className="text-sm leading-6 text-slate-300">{plan.budget_recommendation}</p>
+          {plan.campaign_drafts.map((campaign, index) => (
+            <div key={`${campaign.name}-${index}`} className="space-y-1.5 border-t border-white/[0.06] pt-4">
               <p className="text-sm font-medium text-white">{campaign.name} · {campaign.channel}</p>
-              <p className="text-xs text-slate-300">{campaign.headline} — {campaign.body_copy}</p>
+              <p className="text-sm leading-6 text-slate-300">{campaign.headline} — {campaign.body_copy}</p>
             </div>
           ))}
         </article>
       </div>
 
-      <nav className="flex flex-wrap gap-3 text-xs">
-        <Link href="/audience" className="text-sky-300 underline underline-offset-2">Audience</Link>
-        <Link href="/strategy" className="text-sky-300 underline underline-offset-2">Strategy</Link>
-        <Link href="/budget" className="text-sky-300 underline underline-offset-2">Budget</Link>
-        <Link href="/campaigns" className="text-sky-300 underline underline-offset-2">Campaign Studio</Link>
-        <Link href="/approvals" className="text-sky-300 underline underline-offset-2">Review approvals</Link>
+      <nav className="flex flex-wrap gap-2 border-t border-white/[0.07] pt-5 text-xs">
+        <Link href="/audience" className="rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-sky-200 transition hover:bg-white/[0.06]">Audience</Link>
+        <Link href="/strategy" className="rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-sky-200 transition hover:bg-white/[0.06]">Strategy</Link>
+        <Link href="/budget" className="rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-sky-200 transition hover:bg-white/[0.06]">Budget</Link>
+        <Link href="/campaigns" className="rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-sky-200 transition hover:bg-white/[0.06]">Campaign Studio</Link>
+        <Link href="/approvals" className="rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-sky-200 transition hover:bg-white/[0.06]">Review approvals</Link>
       </nav>
       <p className="text-[11px] text-slate-500">
         Review all AI-generated recommendations and drafts before acting. Search results are a limited public-web sample, not the entire internet.
@@ -363,8 +375,7 @@ export default function ResearchPage() {
             Market Research &amp; Evidence
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            LangGraph Research Agent + SSRF-safe retrieval + local RAG + Ollama
-            synthesis.
+            Find market signals, review cited evidence, and turn it into practical growth recommendations.
           </p>
         </div>
 
@@ -404,122 +415,138 @@ export default function ResearchPage() {
       )}
 
       {warnings.length > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 space-y-1">
-          <p className="font-semibold">Plan notices:</p>
-          {warnings.map((w) => (
-            <p key={w}>{w}</p>
-          ))}
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/15 bg-amber-300/[0.045] px-4 py-3 text-xs leading-5 text-amber-100/90">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-200/80" />
+          <div className="space-y-1">
+            <p className="font-medium">Plan notes</p>
+            {warnings.map((w) => (
+              <p key={w} className="text-amber-100/75">{w}</p>
+            ))}
+          </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <section className="lg:col-span-2 rounded-xl bg-navy-800 border border-slate-800 p-6 space-y-4 h-fit">
-          <div className="flex items-center gap-2">
-            <Globe2 className="h-5 w-5 text-sky-400" />
-            <h2 className="text-base font-semibold text-white">
-              Automated Market Plan
-            </h2>
+      <div className="space-y-6">
+        <section className="glass-surface space-y-5 rounded-2xl p-5 sm:p-6">
+          <div className="flex flex-col gap-5 2xl:flex-row 2xl:items-end 2xl:justify-between">
+            <div className="max-w-2xl">
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-teal-200/15 bg-teal-200/[0.06] px-3 py-1.5 text-[11px] font-medium text-teal-100">
+                <Globe2 className="h-3.5 w-3.5" />
+                Evidence-led market research
+              </div>
+              <h2 className="text-lg font-semibold text-white">Build a market growth plan</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-300">
+                Research competitors and customer trends, then get cited opportunities, improvements, and campaign drafts for your business.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_15rem] 2xl:w-[34rem]">
+              <div>
+                <label htmlFor="research-business" className="mb-1.5 block text-xs font-medium text-slate-300">
+                  Business profile
+                </label>
+                <select
+                  id="research-business"
+                  value={selectedBizId}
+                  onChange={(e) => setSelectedBizId(e.target.value)}
+                  disabled={businesses.length === 0 || runningPlan}
+                  className="w-full rounded-xl border border-white/[0.1] bg-slate-950/60 px-3 py-2.5 text-sm text-white focus:border-teal-200/50 focus:outline-none"
+                >
+                  {businesses.map((biz) => (
+                    <option key={biz.id} value={biz.id}>
+                      {biz.name} ({biz.industry})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRunFullPlan}
+                disabled={!automationReady || runningPlan || !selectedBizId || loading}
+                className="inline-flex h-[42px] items-center justify-center gap-2 self-end rounded-xl bg-gradient-to-r from-teal-300 to-cyan-300 px-4 text-sm font-semibold text-slate-950 shadow-[0_8px_24px_rgba(45,212,191,0.16)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {runningPlan ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Building plan...
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4" />
+                    Generate plan
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          <p className="text-sm text-slate-300">
-            One click researches market, competitors, and customer trends using your saved business profile, then creates audience insights, strategy, budget allocation, and campaign drafts.
-          </p>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Business profile
-            </label>
-            <select
-              value={selectedBizId}
-              onChange={(e) => setSelectedBizId(e.target.value)}
-              disabled={businesses.length === 0 || runningPlan}
-              className="w-full rounded-lg bg-navy-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400"
-            >
-              {businesses.map((biz) => (
-                <option key={biz.id} value={biz.id}>
-                  {biz.name} ({biz.industry})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="rounded-lg bg-navy-900 border border-slate-800 p-3 text-xs text-slate-300 flex items-start gap-2">
-            <ShieldAlert className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-            <span>
-              No URLs or research notes needed. Campaigns, budgets, and any external ad actions remain subject to your approval.
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleRunFullPlan}
-            disabled={!automationReady || runningPlan || !selectedBizId || loading}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-teal-400 px-4 py-2.5 text-sm font-semibold text-navy-950 transition-colors hover:bg-teal-300 disabled:opacity-50"
-          >
-            {runningPlan ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Researching and building your plan...
-              </>
-            ) : (
-              <>
-                <Play className="h-4 w-4" />
-                Run Fully Automated Plan
-              </>
-            )}
-          </button>
-
-          <div className="rounded-lg border border-slate-700 bg-navy-900 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-white">LangSearch setup</h3>
-              <span className={`rounded-full px-2.5 py-1 text-[11px] ${automationReady ? "bg-teal-500/15 text-teal-300" : "bg-amber-500/15 text-amber-200"}`}>
-                {automationReady
-                  ? `Ready${credentialSource === "local" ? " · saved locally" : " · backend environment"}`
-                  : "Setup required"}
+          <div className="grid gap-3 border-t border-white/[0.07] pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)]">
+            <div className="flex items-start gap-2.5 rounded-xl border border-teal-200/10 bg-teal-200/[0.04] p-3.5 text-xs leading-5 text-slate-300">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-teal-200" />
+              <span>
+                Recommendations and campaign drafts are prepared for your review. External actions still require your approval.
               </span>
             </div>
-            {configurationError && (
-              <p className="text-xs text-amber-200">{configurationError}</p>
-            )}
-            <form onSubmit={handleSaveLangSearchCredential} className="space-y-2">
-              <label htmlFor="langsearch-api-key" className="block text-xs text-slate-300">
-                Paste a new or rotated API key to save it on this computer
-              </label>
-              <input
-                id="langsearch-api-key"
-                type="password"
-                autoComplete="new-password"
-                value={langsearchKey}
-                onChange={(e) => setLangsearchKey(e.target.value)}
-                placeholder={automationReady ? "Enter to replace the saved key" : "LangSearch API key"}
-                className="w-full rounded-lg bg-navy-800 border border-slate-700 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
-              />
-              <button
-                type="submit"
-                disabled={!langsearchKey.trim() || savingCredential}
-                className="w-full rounded-lg bg-sky-500 px-3 py-2 text-sm font-semibold text-navy-950 hover:bg-sky-400 disabled:opacity-50"
-              >
-                {savingCredential ? "Saving securely..." : "Save LangSearch key"}
-              </button>
-            </form>
-            {credentialNotice && (
-              <p role="status" className="text-xs text-teal-300">{credentialNotice}</p>
-            )}
-            <p className="text-[11px] text-slate-400">
-              The key is encrypted by the local backend and never returned to the browser. The backend sends it to LangSearch only when a search runs.{" "}
-              <a
-                href="https://langsearch.com/dashboard"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sky-300 underline underline-offset-2"
-              >
-                Get or rotate a key
-              </a>
-              .
-            </p>
+
+            <details className="group rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 focus-visible:outline-offset-2">
+                <span className="text-sm font-medium text-white">Search connection</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className={`rounded-full px-2.5 py-1 text-[11px] ${automationReady ? "bg-teal-500/15 text-teal-200" : "bg-amber-500/15 text-amber-200"}`}>
+                    {automationReady
+                      ? `Ready${credentialSource === "local" ? " · saved locally" : " · environment"}`
+                      : "Setup required"}
+                  </span>
+                  <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+                </span>
+              </summary>
+              <div className="mt-4 space-y-3 border-t border-white/[0.07] pt-4">
+                {configurationError && (
+                  <p className="text-xs text-amber-200">{configurationError}</p>
+                )}
+                <form onSubmit={handleSaveLangSearchCredential} className="space-y-2">
+                  <label htmlFor="langsearch-api-key" className="block text-xs text-slate-300">
+                    Save or replace your LangSearch API key on this computer
+                  </label>
+                  <input
+                    id="langsearch-api-key"
+                    type="password"
+                    autoComplete="new-password"
+                    value={langsearchKey}
+                    onChange={(e) => setLangsearchKey(e.target.value)}
+                    placeholder={automationReady ? "Enter to replace the saved key" : "LangSearch API key"}
+                    className="w-full rounded-lg border border-white/[0.1] bg-slate-950/60 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-teal-200/50 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!langsearchKey.trim() || savingCredential}
+                    className="w-full rounded-lg bg-sky-400 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {savingCredential ? "Saving securely..." : "Save LangSearch key"}
+                  </button>
+                </form>
+                {credentialNotice && (
+                  <p role="status" className="text-xs text-teal-200">{credentialNotice}</p>
+                )}
+                <p className="text-[11px] leading-5 text-slate-400">
+                  Your key is encrypted by the local backend and only sent to LangSearch when a search runs.{" "}
+                  <a
+                    href="https://langsearch.com/dashboard"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sky-200 underline underline-offset-2"
+                  >
+                    Manage key
+                  </a>
+                  .
+                </p>
+              </div>
+            </details>
           </div>
         </section>
 
-        <section className="lg:col-span-3 space-y-4">
+        <section className="space-y-6">
           {fullPlan && <FullMarketPlanPanel result={fullPlan} />}
 
           <div className="grid gap-4 xl:grid-cols-2">

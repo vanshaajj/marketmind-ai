@@ -1,8 +1,10 @@
 """Functional audience, strategy, budget, campaign, approval, and analytics APIs."""
 
+import csv
+import io
 from datetime import datetime, timezone
-from decimal import Decimal
-from typing import Literal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from typing import Any, Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from pydantic import BaseModel, Field
@@ -12,8 +14,26 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.models.entities import (
-    AgentRun, Approval, AudienceSegment, Budget, Business, Campaign,
-    CampaignMetric, MarketingStrategy,
+    AdCampaignSnapshot,
+    AdPlatformConnection,
+    AgentRun,
+    Approval,
+    AudienceSegment,
+    Budget,
+    Business,
+    Campaign,
+    CampaignMetric,
+    MarketingStrategy,
+    MarketResearch,
+)
+from app.services.ollama_client import OllamaClient, OllamaUnavailableError
+from app.services.workspace_ai import (
+    WorkspaceAIError,
+    generate_audience_segments,
+    generate_budget_plan,
+    generate_campaign_drafts,
+    generate_marketing_strategy,
+    generate_performance_analysis,
 )
 
 router = APIRouter(prefix="/api", tags=["marketing-workspace"])
@@ -33,11 +53,11 @@ class StrategyRequest(BusinessRequest):
 
 class BudgetRequest(BusinessRequest):
     scenario: Literal["conservative", "base", "optimistic"] = "base"
-    monthly_budget: float | None = None
+    monthly_budget: float | None = Field(default=None, gt=0)
 
 
 class CampaignRequest(BusinessRequest):
-    channel: str = "Social"
+    channel: str | None = None
     asset_type: str = "social_post"
     quantity: int = Field(default=3, ge=1, le=10)
 
@@ -59,38 +79,174 @@ def _run(db: Session, business: Business, agent_name: str, settings: Settings) -
         business_id=business.id,
         agent_name=agent_name,
         model_name=settings.ollama_main_model,
-        status="completed",
-        finished_at=datetime.now(timezone.utc),
+        status="running",
         output_payload={},
     )
     db.add(run)
-    db.flush()
+    db.commit()
+    db.refresh(run)
     return run
 
 
+def _finish_run(db: Session, run: AgentRun, output: dict[str, Any]) -> None:
+    run.status = "completed"
+    run.finished_at = datetime.now(timezone.utc)
+    run.output_payload = output
+    db.commit()
+
+
+def _fail_run(db: Session, run: AgentRun, error: Exception) -> NoReturn:
+    run.status = "failed"
+    run.error_message = str(error)[:1000]
+    run.finished_at = datetime.now(timezone.utc)
+    db.commit()
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE if isinstance(error, OllamaUnavailableError) else status.HTTP_502_BAD_GATEWAY
+    raise HTTPException(status_code=status_code, detail=str(error)) from error
+
+
+def _latest_findings(db: Session, business_id: str) -> list[MarketResearch]:
+    return list(db.scalars(
+        select(MarketResearch)
+        .where(MarketResearch.business_id == business_id)
+        .order_by(MarketResearch.created_at.desc())
+        .limit(20)
+    ).all())
+
+
+def _approval_sources(findings: list[MarketResearch]) -> list[dict[str, str]]:
+    return [{"title": item.source_title, "url": item.source_url} for item in findings]
+
+
+def _performance_records(
+    db: Session,
+    business_id: str,
+    business_currency: str,
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    imported = db.scalars(
+        select(CampaignMetric)
+        .where(
+            CampaignMetric.business_id == business_id,
+            CampaignMetric.is_simulated.is_(False),
+        )
+        .order_by(CampaignMetric.imported_at.desc())
+        .limit(500)
+    ).all()
+    records.extend(
+        {
+            "source": "csv_import",
+            "currency": business_currency,
+            "measured_at": row.imported_at.isoformat(),
+            "campaign_name": row.campaign_name,
+            "channel": row.channel,
+            "spend": float(row.spend),
+            "impressions": row.impressions,
+            "clicks": row.clicks,
+            "conversions": row.conversions,
+            "revenue": float(row.revenue),
+            "ctr": row.ctr,
+            "cpc": float(row.cpc),
+            "cac": float(row.cac) if row.cac is not None else None,
+            "roas": row.roas,
+        }
+        for row in imported
+    )
+    snapshots = db.execute(
+        select(AdCampaignSnapshot, AdPlatformConnection)
+        .join(AdPlatformConnection, AdPlatformConnection.id == AdCampaignSnapshot.connection_id)
+        .where(AdPlatformConnection.business_id == business_id)
+        .order_by(AdCampaignSnapshot.synced_at.desc())
+        .limit(500)
+    ).all()
+    records.extend(
+        {
+            "source": connection.provider,
+            "currency": snapshot.currency or connection.currency or business_currency,
+            "measured_at": snapshot.synced_at.isoformat(),
+            "campaign_name": snapshot.name,
+            "channel": connection.provider,
+            "status": snapshot.status,
+            "impressions": snapshot.metrics.get("impressions", 0),
+            "clicks": snapshot.metrics.get("clicks", 0),
+            "spend": snapshot.metrics.get("spend", 0),
+            "conversions": snapshot.metrics.get("conversions", 0),
+            "revenue": snapshot.metrics.get("revenue", 0),
+            "ctr": snapshot.metrics.get("ctr"),
+            "cpc": snapshot.metrics.get("cpc"),
+            "cac": snapshot.metrics.get("cpa"),
+            "roas": snapshot.metrics.get("roas"),
+        }
+        for snapshot, connection in snapshots
+    )
+    return records
+
+
+def _performance_totals(
+    records: list[dict[str, Any]],
+    currency: str | None = None,
+) -> dict[str, float | int]:
+    selected_records = [
+        row for row in records
+        if currency is None or row.get("currency") == currency
+    ]
+    return {
+        "spend": sum(float(row.get("spend") or 0) for row in selected_records),
+        "revenue": sum(float(row.get("revenue") or 0) for row in selected_records),
+        "impressions": sum(int(row.get("impressions") or 0) for row in selected_records),
+        "clicks": sum(int(row.get("clicks") or 0) for row in selected_records),
+        "conversions": sum(int(row.get("conversions") or 0) for row in selected_records),
+    }
+
+
+def _latest_measurement(records: list[dict[str, Any]]) -> datetime | None:
+    timestamps = []
+    for record in records:
+        measured_at = datetime.fromisoformat(record["measured_at"])
+        if measured_at.tzinfo is None:
+            measured_at = measured_at.replace(tzinfo=timezone.utc)
+        timestamps.append(measured_at)
+    return max(timestamps) if timestamps else None
+
+
+def _allocate_budget(total: Decimal, channels: list[dict[str, Any]]) -> dict[str, float]:
+    total_cents = int((total * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    apportioned = [divmod(total_cents * int(channel["share"]), 100) for channel in channels]
+    cents = [amount for amount, _ in apportioned]
+    remainder = total_cents - sum(cents)
+    order = sorted(range(len(channels)), key=lambda index: (-apportioned[index][1], index))
+    for index in order[:remainder]:
+        cents[index] += 1
+    return {
+        str(channel["channel"]): float(Decimal(cents[index]) / 100)
+        for index, channel in enumerate(channels)
+    }
+
+
 @router.post("/audience/generate")
-def generate_audience(payload: AudienceRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+async def generate_audience(payload: AudienceRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     business = _business(db, payload.business_id)
     run = _run(db, business, "audience_agent", settings)
-    segments = []
-    labels = ["High-intent buyers", "Growth-oriented evaluators"]
-    for index in range(payload.segment_count):
-        label = labels[index] if index < len(labels) else f"Target segment {index + 1}"
-        row = AudienceSegment(
+    findings = _latest_findings(db, business.id)
+    try:
+        generated = await generate_audience_segments(
+            ollama_client=OllamaClient(settings),
+            business=business,
+            findings=findings,
+            segment_count=payload.segment_count,
+        )
+    except (OllamaUnavailableError, WorkspaceAIError) as exc:
+        _fail_run(db, run, exc)
+
+    segments = [
+        AudienceSegment(
             business_id=business.id,
             agent_run_id=run.id,
-            segment_name=label,
-            persona_name=f"{business.industry} decision maker {index + 1}",
-            summary=f"{business.target_market} stakeholders seeking measurable progress toward {business.business_objective.lower()}.",
-            pain_points=["Slow results", "Limited budget clarity", "Difficulty proving ROI"],
-            buying_triggers=["Visible quick win", "Clear measurable outcome", "Low implementation risk"],
-            preferred_channels=["Email", "LinkedIn", "Founder-led webinars"],
-            assumptions=["Segment willingness should be validated with real outreach.", "Channel preference is an estimate until campaign data is available."],
+            **segment.model_dump(),
         )
-        db.add(row)
-        segments.append(row)
-    run.output_payload = {"segment_count": len(segments)}
-    db.commit()
+        for segment in generated.segments
+    ]
+    db.add_all(segments)
+    _finish_run(db, run, {"segment_count": len(segments)})
     for row in segments:
         db.refresh(row)
     return {"run_id": run.id, "segments": [
@@ -100,27 +256,30 @@ def generate_audience(payload: AudienceRequest, db: Session = Depends(get_db), s
 
 
 @router.post("/strategy/generate")
-def generate_strategy(payload: StrategyRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+async def generate_strategy(payload: StrategyRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     business = _business(db, payload.business_id)
     run = _run(db, business, "strategy_agent", settings)
-    channels = [
-        {"channel": "Founder-led content", "purpose": "Build trust", "share": 35},
-        {"channel": "Email", "purpose": "Nurture and convert", "share": 30},
-        {"channel": "Paid acquisition", "purpose": "Test and scale", "share": 25},
-        {"channel": "Partners", "purpose": "Expand distribution", "share": 10},
-    ]
+    findings = _latest_findings(db, business.id)
+    try:
+        generated = await generate_marketing_strategy(
+            ollama_client=OllamaClient(settings),
+            business=business,
+            findings=findings,
+            goal=payload.goal,
+        )
+    except (OllamaUnavailableError, WorkspaceAIError) as exc:
+        _fail_run(db, run, exc)
+
+    recommendation = generated.strategy
     row = MarketingStrategy(
         business_id=business.id,
         agent_run_id=run.id,
-        title=f"{business.industry} growth strategy",
-        positioning=f"Position {business.name} as the practical, evidence-led choice for {business.target_market}.",
-        recommended_channels=channels,
-        key_messages=[
-            "Start with the outcome and prove value quickly.",
-            "Use transparent, auditable decisions.",
-            "Keep implementation realistic for the current budget.",
-        ],
-        assumptions=["Channel economics must be measured and revised.", "The strategy is a starting plan, not a guaranteed outcome."],
+        title=recommendation.title,
+        positioning=recommendation.positioning,
+        recommended_channels=[channel.model_dump() for channel in recommendation.recommended_channels],
+        key_messages=recommendation.key_messages,
+        assumptions=recommendation.assumptions,
+        risks=recommendation.risks,
     )
     db.add(row)
     db.flush()
@@ -129,36 +288,62 @@ def generate_strategy(payload: StrategyRequest, db: Session = Depends(get_db), s
         entity_type="strategy",
         entity_id=row.id,
         title=row.title,
-        recommendation="Approve this strategy for a measured test.",
+        recommendation="Review and approve this AI-generated strategy before acting on it.",
         reasoning=row.positioning,
-        sources=[],
+        sources=_approval_sources(findings),
         assumptions=row.assumptions,
-        risks=["Channel performance may differ", "The plan needs real customer validation"],
+        risks=row.risks,
     ))
-    run.output_payload = {"strategy_id": row.id}
-    db.commit()
+    _finish_run(db, run, {"strategy_id": row.id})
     db.refresh(row)
     return {"run_id": run.id, "strategy": row}
 
 
 @router.post("/budget/simulate")
-def simulate_budget(payload: BudgetRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+async def simulate_budget(payload: BudgetRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     business = _business(db, payload.business_id)
-    total = Decimal(str(payload.monthly_budget or business.monthly_budget))
-    shares = {"Email": 0.20, "Social": 0.30, "Search": 0.35, "Content": 0.15}
-    if payload.scenario == "conservative":
-        shares, ctr, conversion_rate, clicks_per_1000 = {"Email": 0.25, "Social": 0.25, "Search": 0.35, "Content": 0.15}, 0.018, 0.018, 18
-    elif payload.scenario == "optimistic":
-        shares, ctr, conversion_rate, clicks_per_1000 = {"Email": 0.15, "Social": 0.35, "Search": 0.40, "Content": 0.10}, 0.032, 0.035, 32
-    else:
-        ctr, conversion_rate, clicks_per_1000 = 0.025, 0.025, 25
+    total = Decimal(str(payload.monthly_budget if payload.monthly_budget is not None else business.monthly_budget))
+    if total <= 0:
+        raise HTTPException(status_code=422, detail="Monthly budget must be greater than zero.")
+    findings = _latest_findings(db, business.id)
+    records = _performance_records(db, business.id, business.currency)
+    imported_records = [row for row in records if row["source"] == "csv_import"]
+    baseline = imported_records or [
+        row for row in records
+        if row["currency"] == business.currency
+    ]
+    historical_totals = _performance_totals(baseline, business.currency)
+    run = _run(db, business, "budget_agent", settings)
+    try:
+        generated = await generate_budget_plan(
+            ollama_client=OllamaClient(settings),
+            business=business,
+            findings=findings,
+            monthly_budget=str(total),
+            scenario=payload.scenario,
+            performance_context={"records": baseline[:100], "totals": historical_totals},
+        )
+    except (OllamaUnavailableError, WorkspaceAIError) as exc:
+        _fail_run(db, run, exc)
 
-    allocations = {channel: float(total * Decimal(str(share))) for channel, share in shares.items()}
-    budget_per_click = float(total) / max(clicks_per_1000 * 10, 1)
-    estimated_clicks = int(clicks_per_1000 * 10)
-    estimated_conversions = max(1, int(estimated_clicks * conversion_rate))
-    cac = Decimal(str(round(float(total) / estimated_conversions, 2)))
-    roas = round((estimated_conversions * 100.0) / float(total), 2) if total else 0.0
+    channels = [channel.model_dump() for channel in generated.channel_allocations]
+    allocations = _allocate_budget(total, channels)
+    has_performance_baseline = historical_totals["spend"] > 0
+    estimated_clicks = 0
+    estimated_conversions = 0
+    estimated_cac = None
+    estimated_roas = None
+    assumptions = list(generated.assumptions)
+    if historical_totals["spend"] > 0:
+        spend = float(historical_totals["spend"])
+        estimated_clicks = round(float(total) * int(historical_totals["clicks"]) / spend)
+        estimated_conversions = round(float(total) * int(historical_totals["conversions"]) / spend)
+        if historical_totals["conversions"]:
+            estimated_cac = Decimal(str(round(spend / int(historical_totals["conversions"]), 2)))
+        estimated_roas = round(float(historical_totals["revenue"]) / spend, 2)
+        assumptions.append("Forecasts linearly extrapolate observed campaign metrics and are not guarantees.")
+    else:
+        assumptions.append("No verified campaign performance data is available; performance forecasts are omitted.")
 
     row = Budget(
         business_id=business.id,
@@ -167,9 +352,15 @@ def simulate_budget(payload: BudgetRequest, db: Session = Depends(get_db), setti
         channel_allocations=allocations,
         estimated_clicks=estimated_clicks,
         estimated_conversions=estimated_conversions,
-        estimated_cac=cac,
-        estimated_roas=roas,
-        assumptions={"ctr": ctr, "conversion_rate": conversion_rate, "estimated_order_value": 100},
+        estimated_cac=estimated_cac,
+        estimated_roas=estimated_roas,
+        is_estimate=True,
+        assumptions={
+            "recommendation": generated.recommendation,
+            "assumptions": assumptions,
+            "risks": generated.risks,
+            "performance_source_count": len(baseline),
+        },
     )
     db.add(row)
     db.flush()
@@ -178,45 +369,93 @@ def simulate_budget(payload: BudgetRequest, db: Session = Depends(get_db), setti
         entity_type="budget",
         entity_id=row.id,
         title=f"{payload.scenario.title()} monthly budget",
-        recommendation=f"Test {total} across the proposed channel allocation.",
-        reasoning="Allocation and projections are deterministic estimates, not guaranteed returns.",
-        sources=[],
-        assumptions=[f"CTR assumption: {ctr}", f"Conversion assumption: {conversion_rate}", "Average order value: 100"],
-        risks=["CAC and ROAS are uncertain", "Past performance may not predict future results"],
+        recommendation=generated.recommendation,
+        reasoning="Review this AI-recommended allocation and its assumptions before committing spend.",
+        sources=_approval_sources(findings),
+        assumptions=assumptions,
+        risks=generated.risks,
     ))
-    db.commit()
+    _finish_run(db, run, {"budget_id": row.id})
     db.refresh(row)
     return {
         "id": row.id, "scenario": row.scenario, "total_budget": float(row.total_budget),
         "channel_allocations": row.channel_allocations,
-        "estimated_clicks": row.estimated_clicks,
-        "estimated_conversions": row.estimated_conversions,
-        "estimated_cac": float(row.estimated_cac or 0),
-        "estimated_roas": row.estimated_roas,
+        "estimated_clicks": row.estimated_clicks if has_performance_baseline else None,
+        "estimated_conversions": row.estimated_conversions if has_performance_baseline else None,
+        "estimated_cac": float(row.estimated_cac) if row.estimated_cac is not None else None,
+        "estimated_roas": row.estimated_roas if has_performance_baseline else None,
         "is_estimate": True,
         "assumptions": row.assumptions,
+        "risks": generated.risks,
     }
 
 
 @router.post("/campaigns/generate")
-def generate_campaigns(payload: CampaignRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+async def generate_campaigns(payload: CampaignRequest, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     business = _business(db, payload.business_id)
     run = _run(db, business, "campaign_agent", settings)
-    rows = []
-    for index in range(payload.quantity):
-        campaign = Campaign(
+    findings = _latest_findings(db, business.id)
+    latest_strategy = db.scalar(
+        select(MarketingStrategy)
+        .where(
+            MarketingStrategy.business_id == business.id,
+            MarketingStrategy.status != "rejected",
+        )
+        .order_by(MarketingStrategy.created_at.desc())
+        .limit(1)
+    )
+    latest_audiences = db.scalars(
+        select(AudienceSegment)
+        .where(AudienceSegment.business_id == business.id)
+        .order_by(AudienceSegment.created_at.desc())
+        .limit(3)
+    ).all()
+    strategy_context = None
+    if latest_strategy is not None:
+        strategy_context = {
+            "title": latest_strategy.title,
+            "positioning": latest_strategy.positioning,
+            "recommended_channels": latest_strategy.recommended_channels,
+            "key_messages": latest_strategy.key_messages,
+        }
+    audience_context = [
+        {
+            "segment_name": row.segment_name,
+            "persona_name": row.persona_name,
+            "summary": row.summary,
+            "preferred_channels": row.preferred_channels,
+        }
+        for row in latest_audiences
+    ]
+    try:
+        generated = await generate_campaign_drafts(
+            ollama_client=OllamaClient(settings),
+            business=business,
+            findings=findings,
+            quantity=payload.quantity,
+            preferred_channel=payload.channel,
+            strategy_context=strategy_context,
+            audience_context=audience_context,
+        )
+    except (OllamaUnavailableError, WorkspaceAIError) as exc:
+        _fail_run(db, run, exc)
+
+    rows = [
+        Campaign(
             business_id=business.id,
             agent_run_id=run.id,
-            name=f"{business.name} {payload.channel} draft {index + 1}",
-            channel=payload.channel,
+            name=draft.name,
+            channel=draft.channel,
             asset_type=payload.asset_type,
-            headline=f"Move faster toward {business.business_objective.lower()}",
-            body_copy=f"For {business.target_market}, {business.name} offers a practical path to measurable progress. Start with a focused plan tailored to {business.industry}.",
-            call_to_action="Request a consultation",
-            creative_concept=f"Outcome-led proof focused on the needs of {business.target_market}.",
+            headline=draft.headline,
+            body_copy=draft.body_copy,
+            call_to_action=draft.call_to_action,
+            creative_concept=draft.creative_concept,
         )
-        db.add(campaign)
-        rows.append(campaign)
+        for draft in generated.campaign_drafts
+    ]
+    db.add_all(rows)
+    for campaign in rows:
         db.flush()
         db.add(Approval(
             business_id=business.id,
@@ -225,12 +464,11 @@ def generate_campaigns(payload: CampaignRequest, db: Session = Depends(get_db), 
             title=campaign.name,
             recommendation="Approve this campaign draft for founder review.",
             reasoning=campaign.creative_concept or "",
-            sources=[],
-            assumptions=["Generated copy requires factual claims review", "No external publishing occurs automatically"],
+            sources=_approval_sources(findings),
+            assumptions=["AI-generated copy requires factual claims review", "No external publishing occurs automatically"],
             risks=["Brand tone may need adjustment", "Claims must match evidence"],
         ))
-    run.output_payload = {"campaign_count": len(rows)}
-    db.commit()
+    _finish_run(db, run, {"campaign_count": len(rows)})
     for row in rows:
         db.refresh(row)
     return {"run_id": run.id, "campaigns": rows}
@@ -268,10 +506,18 @@ def decide_approval(approval_id: str, payload: ApprovalRequest, db: Session = De
     approval = db.get(Approval, approval_id)
     if approval is None:
         raise HTTPException(status_code=404, detail="Approval not found.")
-    if payload.decision == "rejected" and approval.entity_type == "campaign":
-        campaign = db.get(Campaign, approval.entity_id)
-        if campaign is not None:
-            db.delete(campaign)
+    entity_models = {
+        "campaign": Campaign,
+        "strategy": MarketingStrategy,
+        "budget": Budget,
+    }
+    entity_model = entity_models.get(approval.entity_type)
+    entity = db.get(entity_model, approval.entity_id) if entity_model is not None else None
+    if entity is not None:
+        if payload.decision == "rejected" and approval.entity_type == "campaign":
+            db.delete(entity)
+        else:
+            entity.status = payload.decision
     approval.decision = payload.decision
     approval.reviewer_note = payload.reviewer_note
     approval.decided_at = datetime.now(timezone.utc)
@@ -290,23 +536,63 @@ async def import_performance(
     content = await file.read()
     if len(content) > 5_242_880:
         raise HTTPException(status_code=413, detail="CSV exceeds 5 MB limit.")
-    import csv, io
-    text = content.decode("utf-8-sig")
-    reader = csv.DictReader(io.StringIO(text))
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="CSV must use UTF-8 encoding.") from exc
+    reader = csv.DictReader(io.StringIO(text), strict=True)
     required = {"campaign_name", "channel", "spend", "impressions", "clicks", "conversions", "revenue"}
-    if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+    try:
+        fieldnames = reader.fieldnames or []
+        parsed_rows = list(reader)
+    except csv.Error as exc:
+        raise HTTPException(status_code=422, detail="CSV contains malformed quoting or rows.") from exc
+    normalized_names = [name.strip().casefold() for name in fieldnames if name and name.strip()]
+    if len(normalized_names) != len(set(normalized_names)):
+        raise HTTPException(status_code=422, detail="CSV column names must be unique.")
+    columns = {
+        name.strip().casefold(): name
+        for name in fieldnames
+        if name and name.strip()
+    }
+    if not required.issubset(columns):
         raise HTTPException(status_code=422, detail=f"CSV requires columns: {', '.join(sorted(required))}")
     count = 0
-    for row in reader:
-        spend = Decimal(row["spend"])
-        impressions = int(row["impressions"])
-        clicks = int(row["clicks"])
-        conversions = int(row["conversions"])
-        revenue = Decimal(row["revenue"])
+    for row_number, row in enumerate(parsed_rows, start=2):
+        if None in row:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=f"Unexpected extra value on CSV row {row_number}.")
+        values = {key: (row.get(column) or "").strip() for key, column in columns.items()}
+        try:
+            spend = Decimal(values["spend"])
+            impressions = int(values["impressions"])
+            clicks = int(values["clicks"])
+            conversions = int(values["conversions"])
+            revenue = Decimal(values["revenue"])
+            if not spend.is_finite() or not revenue.is_finite():
+                raise ValueError("CSV amounts must be finite numbers.")
+            if min(spend, revenue, impressions, clicks, conversions) < 0:
+                raise ValueError("CSV metrics cannot be negative.")
+            if max(spend, revenue) > Decimal("999999999999.99"):
+                raise ValueError("CSV amounts exceed supported precision.")
+            if max(impressions, clicks, conversions) > 9_223_372_036_854_775_807:
+                raise ValueError("CSV counts exceed supported precision.")
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid numeric value on CSV row {row_number}.",
+            ) from exc
+        if not values["campaign_name"] or not values["channel"]:
+            db.rollback()
+            raise HTTPException(
+                status_code=422,
+                detail=f"Campaign name and channel are required on CSV row {row_number}.",
+            )
         metric = CampaignMetric(
             business_id=business_id,
-            campaign_name=row["campaign_name"],
-            channel=row["channel"],
+            campaign_name=values["campaign_name"],
+            channel=values["channel"],
             spend=spend,
             impressions=impressions,
             clicks=clicks,
@@ -325,22 +611,130 @@ async def import_performance(
 
 @router.get("/performance/summary")
 def performance_summary(business_id: str, db: Session = Depends(get_db)):
-    _business(db, business_id)
-    rows = db.scalars(select(CampaignMetric).where(CampaignMetric.business_id == business_id)).all()
-    spend = sum((row.spend for row in rows), Decimal("0"))
-    revenue = sum((row.revenue for row in rows), Decimal("0"))
-    impressions = sum(row.impressions for row in rows)
-    clicks = sum(row.clicks for row in rows)
-    conversions = sum(row.conversions for row in rows)
+    business = _business(db, business_id)
+    records = _performance_records(db, business_id, business.currency)
+    currencies = sorted({str(record["currency"]) for record in records})
+    campaign_groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for record in records:
+        key = (
+            str(record["currency"]),
+            str(record["channel"]),
+            str(record["campaign_name"]),
+        )
+        campaign_groups.setdefault(key, []).append(record)
+    summaries = []
+    for currency in currencies:
+        currency_records = [record for record in records if record["currency"] == currency]
+        totals = _performance_totals(currency_records, currency)
+        spend = float(totals["spend"])
+        revenue = float(totals["revenue"])
+        impressions = int(totals["impressions"])
+        clicks = int(totals["clicks"])
+        conversions = int(totals["conversions"])
+        summaries.append({
+            "currency": currency,
+            "row_count": len(currency_records),
+            "spend": spend,
+            "revenue": revenue,
+            "impressions": impressions,
+            "clicks": clicks,
+            "conversions": conversions,
+            "ctr": (clicks / impressions) if impressions else 0,
+            "cpc": (spend / clicks) if clicks else 0,
+            "cac": (spend / conversions) if conversions else None,
+            "roas": (revenue / spend) if spend else 0,
+        })
+    campaigns = []
+    for (currency, channel, campaign_name), campaign_records in sorted(campaign_groups.items()):
+        totals = _performance_totals(campaign_records, currency)
+        spend = float(totals["spend"])
+        revenue = float(totals["revenue"])
+        impressions = int(totals["impressions"])
+        clicks = int(totals["clicks"])
+        conversions = int(totals["conversions"])
+        campaigns.append({
+            "currency": currency,
+            "channel": channel,
+            "campaign_name": campaign_name,
+            "spend": spend,
+            "revenue": revenue,
+            "impressions": impressions,
+            "clicks": clicks,
+            "conversions": conversions,
+            "ctr": (clicks / impressions) if impressions else 0,
+            "roas": (revenue / spend) if spend else 0,
+            "sources": sorted({str(record["source"]) for record in campaign_records}),
+        })
     return {
-        "row_count": len(rows),
-        "spend": float(spend),
-        "revenue": float(revenue),
-        "impressions": impressions,
-        "clicks": clicks,
-        "conversions": conversions,
-        "ctr": (clicks / impressions) if impressions else 0,
-        "cpc": float(spend / clicks) if clicks else 0,
-        "cac": float(spend / conversions) if conversions else None,
-        "roas": float(revenue / spend) if spend else 0,
+        "row_count": len(records),
+        "currencies": summaries,
+        "campaigns": campaigns,
     }
+
+
+@router.post("/performance/analyze")
+async def analyze_performance(
+    payload: BusinessRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    business = _business(db, payload.business_id)
+    records = _performance_records(db, business.id, business.currency)
+    if not records:
+        raise HTTPException(
+            status_code=422,
+            detail="Import campaign metrics or sync a connected ad account before requesting analysis.",
+        )
+    run = _run(db, business, "performance_analyst", settings)
+    try:
+        analysis = await generate_performance_analysis(
+            ollama_client=OllamaClient(settings),
+            business=business,
+            metrics=records,
+        )
+    except (OllamaUnavailableError, WorkspaceAIError) as exc:
+        _fail_run(db, run, exc)
+
+    sources = sorted({str(record["source"]) for record in records})
+    result = {
+        "run_id": run.id,
+        "record_count": len(records),
+        "sources": sources,
+        "data_updated_at": _latest_measurement(records).isoformat(),
+        "summary": analysis.summary,
+        "insights": [insight.model_dump() for insight in analysis.insights],
+    }
+    _finish_run(db, run, result)
+    return result
+
+
+@router.get("/performance/latest")
+def latest_performance_analysis(business_id: str, db: Session = Depends(get_db)):
+    business = _business(db, business_id)
+    records = _performance_records(db, business_id, business.currency)
+    latest_measurement = _latest_measurement(records)
+    if latest_measurement is None:
+        return None
+
+    latest_run = db.scalar(
+        select(AgentRun)
+        .where(
+            AgentRun.business_id == business_id,
+            AgentRun.agent_name == "performance_analyst",
+            AgentRun.status == "completed",
+        )
+        .order_by(AgentRun.finished_at.desc())
+        .limit(1)
+    )
+    if latest_run is None or not latest_run.output_payload:
+        return None
+
+    analyzed_measurement = latest_run.output_payload.get("data_updated_at")
+    if not analyzed_measurement:
+        return None
+    analyzed_at = datetime.fromisoformat(analyzed_measurement)
+    if analyzed_at.tzinfo is None:
+        analyzed_at = analyzed_at.replace(tzinfo=timezone.utc)
+    if analyzed_at < latest_measurement:
+        return None
+    return latest_run.output_payload

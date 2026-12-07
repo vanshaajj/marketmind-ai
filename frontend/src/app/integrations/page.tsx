@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  analyzePerformance,
   disconnectAdAccount,
   getAdIntegrationSetup,
   listAdCampaigns,
@@ -43,6 +44,7 @@ export default function IntegrationsPage() {
   const [savingProvider, setSavingProvider] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const autoSyncAttempted = useRef(false);
 
   const refresh = useCallback(async (id: string) => {
     if (!id) return;
@@ -82,7 +84,42 @@ export default function IntegrationsPage() {
         const fromCallback = params.get("business_id");
         const initial = rows.find((row) => row.id === fromCallback)?.id || rows[0]?.id || "";
         setBusinessId(initial);
-        await refresh(initial);
+        const connectedProvider = params.get("connected");
+        if (connectedProvider && !autoSyncAttempted.current) {
+          autoSyncAttempted.current = true;
+          const linkedAccounts = (await listAdConnections(initial)).filter(
+            (connection) => connection.provider === connectedProvider && connection.status === "connected"
+          );
+          const syncErrors: string[] = [];
+          let syncedCount = 0;
+          for (const connection of linkedAccounts) {
+            try {
+              await syncAdConnection(connection.id);
+              syncedCount += 1;
+            } catch (cause) {
+              syncErrors.push(
+                `${connection.account_name}: ${cause instanceof Error ? cause.message : "sync failed"}`
+              );
+            }
+          }
+          await refresh(initial);
+          if (syncErrors.length) {
+            setError(`Account linked, but automatic sync failed: ${syncErrors.join("; ")}`);
+          } else if (syncedCount > 0) {
+            try {
+              await analyzePerformance(initial);
+              setNotice("Account connected, synced, and automatically reviewed by the performance agent. See Performance Analytics for charts and recommendations.");
+            } catch (cause) {
+              setNotice(
+                `Account connected and synced. Automatic AI review will be available when campaign metrics are present${cause instanceof Error ? ` (${cause.message})` : ""}.`
+              );
+            }
+          } else {
+            await refresh(initial);
+          }
+        } else {
+          await refresh(initial);
+        }
       })
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load integration setup."));
   }, [refresh]);
@@ -124,7 +161,14 @@ export default function IntegrationsPage() {
     setError("");
     try {
       const result = await syncAdConnection(connection.id);
-      setNotice(`Synced ${result.synced} campaigns from ${connection.account_name}.`);
+      let aiReviewNotice = "";
+      try {
+        await analyzePerformance(businessId);
+        aiReviewNotice = " Performance review updated automatically.";
+      } catch (cause) {
+        aiReviewNotice = ` AI review unavailable: ${cause instanceof Error ? cause.message : "analysis failed"}`;
+      }
+      setNotice(`Synced ${result.synced} campaigns from ${connection.account_name}.${aiReviewNotice}`);
       await refresh(businessId);
       setSelectedConnection(connection.id);
       setCampaigns(await listAdCampaigns(connection.id));

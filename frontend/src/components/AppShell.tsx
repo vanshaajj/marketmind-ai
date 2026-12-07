@@ -3,89 +3,121 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   BarChart3,
+  Bot,
   Calculator,
   CheckSquare,
+  ChevronRight,
   Globe2,
   LayoutDashboard,
   Link2,
   Megaphone,
-  Target,
   ShieldCheck,
+  Sparkles,
+  Target,
   Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/research", label: "Market Research", icon: Globe2 },
-  { href: "/audience", label: "Audience Intelligence", icon: Users },
-  { href: "/strategy", label: "Strategy Workspace", icon: Target },
-  { href: "/budget", label: "Budget Simulator", icon: Calculator },
-  { href: "/campaigns", label: "Campaign Studio", icon: Megaphone },
-  { href: "/approvals", label: "Approval Center", icon: CheckSquare },
-  { href: "/analytics", label: "Performance Analytics", icon: BarChart3 },
-  { href: "/integrations", label: "Ad Account Integrations", icon: Link2 },
+  { href: "/", label: "Command center", icon: LayoutDashboard, group: "Overview" },
+  { href: "/research", label: "Market intelligence", icon: Globe2, group: "Intelligence" },
+  { href: "/audience", label: "Audience studio", icon: Users, group: "Intelligence" },
+  { href: "/strategy", label: "Growth strategy", icon: Target, group: "Plan & create" },
+  { href: "/budget", label: "Budget planner", icon: Calculator, group: "Plan & create" },
+  { href: "/campaigns", label: "Campaign studio", icon: Megaphone, group: "Plan & create" },
+  { href: "/approvals", label: "Approval center", icon: CheckSquare, group: "Operate" },
+  { href: "/analytics", label: "Performance", icon: BarChart3, group: "Operate" },
+  { href: "/integrations", label: "Ad connections", icon: Link2, group: "Operate" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const activePage = NAV_ITEMS.find((item) => item.href === pathname) || NAV_ITEMS[0];
+  const groups = [...new Set(NAV_ITEMS.map((item) => item.group))];
 
   return (
-    <div className="min-h-screen bg-navy-900 text-slate-100 flex flex-col lg:flex-row">
-      <aside className="w-full lg:w-64 shrink-0 bg-navy-800 border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between">
-        <div>
-          <div className="px-6 py-5 border-b border-slate-800/80">
-            <div className="flex items-center gap-2.5">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-sky-400 to-teal-400 flex items-center justify-center text-navy-950 font-bold text-sm">
-                MM
-              </div>
-              <div>
-                <p className="text-sm font-semibold tracking-wider text-white">
-                  MARKETMIND AI
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Local-First Marketing OS
-                </p>
-              </div>
+    <div className="app-backdrop min-h-screen text-slate-100">
+      <div className="app-frame mx-auto flex min-h-screen max-w-[1720px] gap-4 p-3 sm:gap-5 sm:p-5">
+        <aside className="app-sidebar glass-surface flex w-full shrink-0 flex-col lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] lg:w-[250px]">
+          <Link href="/" className="brand-lockup flex items-center gap-3 px-5 py-5">
+            <div className="brand-mark relative flex h-11 w-11 items-center justify-center rounded-2xl text-navy-950">
+              <Bot className="h-6 w-6" />
+              <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-navy-900 bg-teal-300" />
             </div>
-          </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold tracking-[0.14em] text-white">MARKETMIND</p>
+              <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500">AI growth workspace</p>
+            </div>
+          </Link>
 
-          <nav className="p-3 space-y-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-sky-500/15 text-sky-300 border border-sky-400/25"
-                      : "text-slate-300 hover:bg-navy-700/70 hover:text-white border border-transparent"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+          <div className="mx-4 border-t border-white/[0.07]" />
+
+          <nav aria-label="Main navigation" className="app-nav flex-1 space-y-5 overflow-y-auto px-3 py-5">
+            {groups.map((group) => (
+              <div key={group} className="space-y-1.5">
+                <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">{group}</p>
+                {NAV_ITEMS.filter((item) => item.group === group).map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`app-nav-link group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition ${
+                        active
+                          ? "is-active text-white"
+                          : "text-slate-400 hover:bg-white/[0.045] hover:text-slate-100"
+                      }`}
+                    >
+                      <Icon className={`h-4 w-4 shrink-0 ${active ? "text-teal-200" : "text-slate-500 group-hover:text-slate-300"}`} />
+                      <span className="flex-1">{item.label}</span>
+                      {active && <ChevronRight className="h-3.5 w-3.5 text-teal-200/80" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
-        </div>
 
-        <div className="p-4 m-3 rounded-lg bg-navy-900/80 border border-slate-800 text-xs text-slate-400 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-teal-300 font-medium">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Human-in-the-Loop Active</span>
+          <div className="mx-3 mb-3 rounded-2xl border border-teal-300/10 bg-gradient-to-br from-teal-300/[0.09] to-sky-400/[0.035] p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold text-teal-100">
+              <ShieldCheck className="h-4 w-4 text-teal-200" />
+              Human approval enabled
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+              Campaigns stay drafts. Spend and publishing require your approval.
+            </p>
           </div>
-          <p className="leading-relaxed">
-            No external spend or ad publishing happens without explicit founder
-            approval.
-          </p>
-        </div>
-      </aside>
+          <div className="flex items-center justify-between border-t border-white/[0.07] px-5 py-4">
+            <div className="flex items-center gap-2 text-[11px] text-slate-500">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-300 opacity-30" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-300" />
+              </span>
+              Local-first workspace
+            </div>
+            <Sparkles className="h-3.5 w-3.5 text-sky-300/70" />
+          </div>
+        </aside>
 
-      <main className="flex-1 min-w-0 p-5 sm:p-8">{children}</main>
+        <main className="app-main min-w-0 flex-1">
+          <header className="app-topbar glass-surface mb-5 flex items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2 text-xs text-slate-500">
+              <span className="hidden sm:inline">Workspace</span>
+              <ChevronRight className="hidden h-3.5 w-3.5 sm:inline" />
+              <span className="truncate font-medium text-slate-200">{activePage.label}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.035] px-3 py-1.5 text-[11px] text-slate-300">
+              <Activity className="h-3.5 w-3.5 text-teal-200" />
+              <span>Private AI workspace</span>
+            </div>
+          </header>
+          <div className="app-content px-1 pb-8 sm:px-2">{children}</div>
+        </main>
+      </div>
     </div>
   );
 }

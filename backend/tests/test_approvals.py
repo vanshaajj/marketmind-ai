@@ -64,7 +64,9 @@ def test_approving_campaign_keeps_draft(client, db_session):
 
     assert response.status_code == 200
     assert response.json()["decision"] == "approved"
-    assert db_session.get(Campaign, campaign.id) is not None
+    saved_campaign = db_session.get(Campaign, campaign.id)
+    assert saved_campaign is not None
+    assert saved_campaign.status == "approved"
 
 
 def test_campaign_list_hides_previously_rejected_drafts(client, db_session):
