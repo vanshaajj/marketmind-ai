@@ -1,4 +1,5 @@
 # MarketMind AI
+MarketMind AI turns market research into smarter strategies, campaigns, and growth decisions—all locally, securely, and with your approval.
 
 **A local-first, evidence-led marketing intelligence platform for turning market research into strategies, audiences, campaign drafts, budgets, and measurable performance insights.**
 
